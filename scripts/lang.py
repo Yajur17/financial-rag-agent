@@ -7,7 +7,9 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_openai import ChatOpenAI
 from typing import Annotated
 from langgraph.graph.message import add_messages
-from langgraph.checkpoint.memory import InMemorySaver
+from datetime import datetime              
+import sqlite3
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 import os
 import sys
@@ -687,7 +689,9 @@ builder.add_edge("retrieve", "generate")
 builder.add_edge("generate", "verify")
 builder.add_edge("verify", END)
 
-memory = InMemorySaver()
+CHECKPOINT_DB = ROOT / "checkpoint.db"
+conn = sqlite3.connect(CHECKPOINT_DB, check_same_thread=False)
+memory = SqliteSaver(conn)
 
 app = builder.compile(checkpointer=memory)
 
@@ -707,11 +711,12 @@ def run():
      generated = 0          # answers that went through the model
      clean     = 0          # ...of those, ones with no ungrounded figure
      flagged   = []
+     RUN_ID = datetime.now().strftime("%Y%m%d-%H%M%S")    
 
      for q in questions:
         print(f"\n{q['id']}: {q['question']}")
         try:
-           out = app.invoke({"question": q['question'], "history": [HumanMessage(q['question'])]}, config={"configurable": {"thread_id": q['id']}})  # one thread per question: eval questions must stay independent
+           out = app.invoke({"question": q['question'], "history": [HumanMessage(q['question'])]}, config={"configurable": {"thread_id": f"eval-{RUN_ID}-{q['id']}"}})  # one thread per question: eval questions must stay independent
            print(out["answer"])
 
            g = out.get("grounding")

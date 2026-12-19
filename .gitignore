@@ -13,6 +13,7 @@ eval/runs/
 eval/scores/
 eval/reports/
 *.log
+checkpoint.db*
 
 # tooling
 __pycache__/

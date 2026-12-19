@@ -17,7 +17,8 @@ and a route-aware evaluation harness.
 
 ```mermaid
 flowchart LR
-    S([START]) --> R{route_question<br/>field keyword<br/>in question?}
+    S([START]) --> RW[rewrite<br/>follow-up to<br/>standalone question]
+    RW --> R{route_question<br/>field keyword<br/>in question?}
     R -- yes --> A[aggregate<br/>ReAct agent]
     R -- no --> RT[retrieve<br/>embed + cosine top-5]
     RT --> G[generate<br/>gpt-4o-mini<br/>cite every figure]
@@ -38,7 +39,7 @@ flowchart LR
 | Synthesize | `scripts/make_synthetic.py` | Generates fictional statements in the parser's output format (used instead of real PDFs) |
 | Chunk | `scripts/chunk.py` | Row-aware state machines: one chunk = one table row, every number labelled (`\|NAV: … \|Value: …`) |
 | Embed | `scripts/embed.py` | `text-embedding-3-small`, batched, resumable |
-| Answer | `scripts/lang.py` | The LangGraph app: router → aggregate (ReAct) or retrieve → generate → verify |
+| Answer | `scripts/lang.py` | The LangGraph app: rewrite → router → aggregate (ReAct) or retrieve → generate → verify |
 | Evaluate | `scripts/score.py` | Route-aware metrics (below) |
 | Trace | `scripts/trace_agent.py` | Logs every model request/response and tool call of one agent run |
 
@@ -58,6 +59,29 @@ flowchart LR
   context in code (not a second LLM): *grounded* (in context), *derived*
   (arithmetic on grounded values), or *ungrounded* (the real flag). It annotates
   and never blocks.
+
+## Conversation memory
+
+The graph remembers earlier turns, so a follow-up like *"and in June?"* works.
+
+- **Checkpointer.** After every node runs, LangGraph saves a snapshot of the
+  graph state (question, history, answer) under a `thread_id`. Calling the
+  graph again with the same `thread_id` loads that snapshot first; a new
+  `thread_id` starts a fresh conversation.
+- **Stored in SQLite.** `SqliteSaver` writes the snapshots to
+  `checkpoint.db` in the repo root (git-ignored, since it holds chat history),
+  so a conversation survives a restart of the script.
+- **Rewrite node.** Memory alone isn't enough: the router and the month and
+  scheme lookups read the question *text*. The `rewrite` node runs first and
+  turns a follow-up into a standalone question: "and in June?" becomes the
+  previous question with the month swapped to June. On the first turn it
+  skips the LLM call.
+- **Eval isolation.** Each eval run uses threads named
+  `eval-<timestamp>-<question id>`, so no question sees another question's
+  history, and a re-run never inherits the previous run's.
+- **Not production-grade, on purpose.** SQLite is one file on one machine
+  with one writer at a time. A multi-user deployment would use `PostgresSaver`
+  (same interface, so it's a one-line swap).
 
 ## Evaluation design
 

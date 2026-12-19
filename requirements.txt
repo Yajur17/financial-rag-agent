@@ -4,3 +4,4 @@ langchain-openai>=0.3,<0.4
 python-dotenv>=1.0
 requests>=2.31
 typing_extensions>=4.7
+langgraph-checkpoint-sqlite>=2.0,<3
